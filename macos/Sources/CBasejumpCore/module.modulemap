@@ -1,0 +1,4 @@
+module CBasejumpCore {
+    header "../../../crates/basejump-ffi/include/basejump_core.h"
+    export *
+}

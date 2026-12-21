@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Basejump — Local-First Desktop Voice & Computer Use Agent">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060709"/>
+      <stop offset="55%" stop-color="#0C0E12"/>
+      <stop offset="100%" stop-color="#080A0E"/>
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="50%" cy="68%" r="42%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#E88B28" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#060709" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="82%" cy="22%" r="36%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#060709" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="ledGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1A1D24" stroke-width="0.7" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="320" rx="16" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#amberGlow)"/>
+  <rect width="1200" height="320" rx="16" fill="url(#cyanGlow)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="15.5" fill="none" stroke="#1A1D24" stroke-width="1.5"/>
+
+  <!-- Top status pill -->
+  <g transform="translate(465, 36)">
+    <rect width="270" height="28" rx="14" fill="#0C0E12" stroke="#22262E" stroke-width="1"/>
+    <circle cx="18" cy="14" r="4" fill="#22D3EE" filter="url(#ledGlow)"/>
+    <text x="32" y="18.5" fill="#7A8291" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" letter-spacing="1.2">RUST CORE · MACOS &amp; LINUX</text>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="600" y="138" text-anchor="middle" fill="#D4D8E0" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="68" font-weight="800" letter-spacing="6">BASE<tspan fill="#F59E0B">JUMP</tspan></text>
+
+  <!-- Subtitle -->
+  <text x="600" y="178" text-anchor="middle" fill="#9AA2B1" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="20" font-weight="400">Your hands-free, local-first desktop voice &amp; Computer Use Agent.</text>
+
+  <!-- K.I.T.T. Sovereign Nocturnal Scanner Bar -->
+  <g transform="translate(348, 212)">
+    <rect x="-12" y="-10" width="528" height="36" rx="8" fill="#060709" stroke="#1A1D24" stroke-width="1.2"/>
+    <!-- 15 LED segments -->
+    <rect x="0"   y="0" width="26" height="16" rx="3" fill="#22262E"/>
+    <rect x="34"  y="0" width="26" height="16" rx="3" fill="#22262E"/>
+    <rect x="68"  y="0" width="26" height="16" rx="3" fill="#22262E"/>
+    <rect x="102" y="0" width="26" height="16" rx="3" fill="#3B2912"/>
+    <rect x="136" y="0" width="26" height="16" rx="3" fill="#7C4512"/>
+    <rect x="170" y="0" width="26" height="16" rx="3" fill="#C96D18" filter="url(#ledGlow)"/>
+    <rect x="204" y="0" width="26" height="16" rx="3" fill="#E88B28" filter="url(#ledGlow)"/>
+    <rect x="238" y="0" width="28" height="16" rx="3" fill="#F59E0B" filter="url(#ledGlow)"/>
+    <rect x="274" y="0" width="26" height="16" rx="3" fill="#E88B28" filter="url(#ledGlow)"/>
+    <rect x="308" y="0" width="26" height="16" rx="3" fill="#C96D18" filter="url(#ledGlow)"/>
+    <rect x="342" y="0" width="26" height="16" rx="3" fill="#7C4512"/>
+    <rect x="376" y="0" width="26" height="16" rx="3" fill="#3B2912"/>
+    <rect x="410" y="0" width="26" height="16" rx="3" fill="#22262E"/>
+    <rect x="444" y="0" width="26" height="16" rx="3" fill="#22262E"/>
+    <rect x="478" y="0" width="26" height="16" rx="3" fill="#22262E"/>
+  </g>
+
+  <!-- Bottom feature tags -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" text-anchor="middle">
+    <text x="240" y="286" fill="#38BDF8">● OLLAMA LOCAL</text>
+    <text x="480" y="286" fill="#38BDF8">● OPENAI / OPENROUTER</text>
+    <text x="720" y="286" fill="#38BDF8">● TAILSCALE / LAN</text>
+    <text x="960" y="286" fill="#F59E0B">● ESC ESC KILL SWITCH</text>
+  </g>
+</svg>

@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430" role="img" aria-label="Basejump Multi-Backend and Hybrid Execution Architecture">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0E1117"/>
+      <stop offset="100%" stop-color="#090B0F"/>
+    </linearGradient>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B"/>
+    </marker>
+  </defs>
+
+  <rect width="1120" height="430" rx="16" fill="#060709"/>
+  <rect x="0.75" y="0.75" width="1118.5" height="428.5" rx="15.5" fill="none" stroke="#1A1D24" stroke-width="1.5"/>
+
+  <!-- Column headers -->
+  <text x="165" y="42" text-anchor="middle" fill="#7A8291" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.8">1. ANY MODEL BACKEND</text>
+  <text x="560" y="42" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.8">2. BASEJUMP RUST CORE</text>
+  <text x="955" y="42" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" letter-spacing="1.8">3. HYBRID SPEED STACK</text>
+
+  <!-- Left column: 3 Backends -->
+  <g transform="translate(30, 62)">
+    <rect width="270" height="96" rx="10" fill="url(#cardBg)" stroke="#22262E" stroke-width="1.2"/>
+    <circle cx="22" cy="28" r="5" fill="#22D3EE"/>
+    <text x="36" y="32" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="15" font-weight="700">Local Ollama</text>
+    <text x="20" y="56" fill="#38BDF8" font-family="ui-monospace, Menlo, monospace" font-size="11.5">http://127.0.0.1:11434/v1</text>
+    <text x="20" y="78" fill="#7A8291" font-family="-apple-system, Inter, sans-serif" font-size="12">100% on-device · keyless · private</text>
+  </g>
+
+  <g transform="translate(30, 174)">
+    <rect width="270" height="96" rx="10" fill="url(#cardBg)" stroke="#22262E" stroke-width="1.2"/>
+    <circle cx="22" cy="28" r="5" fill="#F59E0B"/>
+    <text x="36" y="32" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="15" font-weight="700">Frontier HTTPS APIs</text>
+    <text x="20" y="56" fill="#F59E0B" font-family="ui-monospace, Menlo, monospace" font-size="11.5">api.openai.com · openrouter.ai</text>
+    <text x="20" y="78" fill="#7A8291" font-family="-apple-system, Inter, sans-serif" font-size="12">GPT-4o / Claude / Whisper / TTS</text>
+  </g>
+
+  <g transform="translate(30, 286)">
+    <rect width="270" height="96" rx="10" fill="url(#cardBg)" stroke="#22262E" stroke-width="1.2"/>
+    <circle cx="22" cy="28" r="5" fill="#38BDF8"/>
+    <text x="36" y="32" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="15" font-weight="700">Self-Hosted Network</text>
+    <text x="20" y="56" fill="#38BDF8" font-family="ui-monospace, Menlo, monospace" font-size="11.5">Tailscale *.ts.net · Private LAN</text>
+    <text x="20" y="78" fill="#7A8291" font-family="-apple-system, Inter, sans-serif" font-size="12">vLLM · oMLX · llama.cpp · LiteLLM</text>
+  </g>
+
+  <!-- Arrows Left -> Center -->
+  <line x1="300" y1="110" x2="386" y2="175" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowCyan)"/>
+  <line x1="300" y1="222" x2="386" y2="222" stroke="#F59E0B" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+  <line x1="300" y1="334" x2="386" y2="269" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowCyan)"/>
+
+  <!-- Center column: Core Engine -->
+  <g transform="translate(394, 62)">
+    <rect width="332" height="320" rx="12" fill="#0C0E12" stroke="#F59E0B" stroke-width="1.4"/>
+    <text x="166" y="34" text-anchor="middle" fill="#F59E0B" font-family="-apple-system, Inter, sans-serif" font-size="17" font-weight="800" letter-spacing="1.2">basejump-core</text>
+    <text x="166" y="54" text-anchor="middle" fill="#7A8291" font-family="ui-monospace, Menlo, monospace" font-size="11">Single Native Binary · Zero IPC Hop</text>
+
+    <!-- Inner boxes -->
+    <rect x="18" y="72" width="296" height="52" rx="8" fill="#060709" stroke="#1A1D24"/>
+    <text x="32" y="94" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="13" font-weight="600">Voice Pipeline &amp; Standby Mode</text>
+    <text x="32" y="113" fill="#7A8291" font-family="ui-monospace, Menlo, monospace" font-size="11">VAD · Wake-word · Chatter Gate · TTS</text>
+
+    <rect x="18" y="136" width="296" height="52" rx="8" fill="#060709" stroke="#1A1D24"/>
+    <text x="32" y="158" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="13" font-weight="600">Visible Markdown Brain (~/brain)</text>
+    <text x="32" y="177" fill="#7A8291" font-family="ui-monospace, Menlo, monospace" font-size="11">SOUL · USER · apps/*.md · skills/ · hot-reload</text>
+
+    <rect x="18" y="200" width="296" height="52" rx="8" fill="#060709" stroke="#1A1D24"/>
+    <text x="32" y="222" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="13" font-weight="600">Harness-Enforced Safety</text>
+    <text x="32" y="241" fill="#F59E0B" font-family="ui-monospace, Menlo, monospace" font-size="11">Esc Esc Kill · Confirm Cards · Shell Allowlist</text>
+
+    <rect x="18" y="264" width="296" height="40" rx="8" fill="#060709" stroke="#1A1D24"/>
+    <text x="166" y="289" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, Menlo, monospace" font-size="11.5">GPU Password-Manager Redaction</text>
+  </g>
+
+  <!-- Arrows Center -> Right -->
+  <line x1="726" y1="115" x2="808" y2="96"  stroke="#22D3EE" stroke-width="1.8" marker-end="url(#arrowCyan)"/>
+  <line x1="726" y1="185" x2="808" y2="180" stroke="#38BDF8" stroke-width="1.8" marker-end="url(#arrowCyan)"/>
+  <line x1="726" y1="255" x2="808" y2="264" stroke="#F59E0B" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+  <line x1="726" y1="325" x2="808" y2="348" stroke="#F59E0B" stroke-width="1.8" marker-end="url(#arrowAmber)"/>
+
+  <!-- Right column: 4 Speed Tiers -->
+  <g transform="translate(816, 62)">
+    <rect width="274" height="68" rx="10" fill="url(#cardBg)" stroke="#22D3EE" stroke-width="1.1"/>
+    <text x="16" y="26" fill="#22D3EE" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">&lt; 15 ms · DETERMINISTIC REFLEX</text>
+    <text x="16" y="49" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="12.5">Tabs, search, Spotify, workspaces, time</text>
+  </g>
+
+  <g transform="translate(816, 146)">
+    <rect width="274" height="68" rx="10" fill="url(#cardBg)" stroke="#38BDF8" stroke-width="1.1"/>
+    <text x="16" y="26" fill="#38BDF8" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">~ 80 ms · NATIVE AX / WCAG</text>
+    <text x="16" y="49" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="12.5">Batch checkboxes, buttons, zero guessing</text>
+  </g>
+
+  <g transform="translate(816, 230)">
+    <rect width="274" height="68" rx="10" fill="url(#cardBg)" stroke="#F59E0B" stroke-width="1.1"/>
+    <text x="16" y="26" fill="#F59E0B" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">BACKGROUND · CUA DRIVER MCP</text>
+    <text x="16" y="49" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="12.5">Batch 12 actions + CDP without focus theft</text>
+  </g>
+
+  <g transform="translate(816, 314)">
+    <rect width="274" height="68" rx="10" fill="url(#cardBg)" stroke="#E88B28" stroke-width="1.1"/>
+    <text x="16" y="26" fill="#E88B28" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="700">VISION LOOP · PIXEL-DIFF CHECK</text>
+    <text x="16" y="49" fill="#D4D8E0" font-family="-apple-system, Inter, sans-serif" font-size="12.5">Retina capture, KV compaction, fallbacks</text>
+  </g>
+</svg>

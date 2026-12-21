@@ -1,0 +1,162 @@
+# Basejump configuration (~/.config/basejump/config.toml)
+#
+# Copy this file to ~/.config/basejump/config.toml and uncomment ONE of the
+# planner setups below (Local Ollama, Frontier OpenAI-compatible, or Self-Hosted Network).
+
+assistant_name = "Basejump"
+brain_dir = "~/brain"
+max_image_width = 1280
+jpeg_quality = 80
+max_steps_per_turn = 200
+
+# Transport policy for plain http:// endpoints:
+# - Loopback (localhost / 127.0.0.1 / ::1 — e.g. local Ollama) is ALWAYS allowed.
+# - HTTPS (https:// — e.g. OpenAI, OpenRouter, Together) is ALWAYS allowed.
+# - Tailscale (*.ts.net, 100.64.0.0/10, fd7a:115c:a1e0::/48): allowed when true.
+# - Private LAN (10/8, 172.16/12, 192.168/16, *.local): opt-in via allow_local_network_http.
+allow_tailscale_http = true
+allow_local_network_http = false
+
+excluded_apps = [
+    "com.1password.1password",
+    "com.agilebits.onepassword7",
+    "com.apple.keychainaccess",
+    "1Password",
+    "Bitwarden",
+    "org.keepassxc.KeePassXC",
+]
+
+# =============================================================================
+# 1. PLANNER (Required — choose ONE setup below)
+# =============================================================================
+
+# --- Option A: Local Ollama (keyless, runs 100% on-device) ---
+# Start Ollama and pull a vision + tool-calling model, e.g.:
+#   ollama pull qwen2.5vl:7b
+[planner]
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5vl:7b"
+coordinate_space = "pixels"          # "pixels" | "norm1000"
+
+# --- Option B: Frontier OpenAI-compatible API (OpenAI, OpenRouter, etc.) ---
+# Export OPENAI_API_KEY (or OPENROUTER_API_KEY) in your shell/launch environment:
+# [planner]
+# base_url = "https://api.openai.com/v1"       # or "https://openrouter.ai/api/v1"
+# model = "gpt-4o"                             # or "openai/gpt-4.1", "anthropic/claude-sonnet-4"
+# api_key_env = "OPENAI_API_KEY"
+# reasoning_effort = "off"                     # "off" | "low" | "medium" | "high" (use "low" for reasoning models)
+# coordinate_space = "pixels"
+
+# --- Option C: Self-hosted / Network server (Tailscale or private LAN) ---
+# Works with vLLM, oMLX, llama.cpp, LiteLLM, or remote Ollama over Tailscale/LAN.
+# For plain LAN IPs (e.g. 192.168.1.50), set allow_local_network_http = true above.
+# [planner]
+# base_url = "http://gpu-server.example-tailnet.ts.net:8000/v1"
+# model = "your-vision-model"
+# api_key_env = "BASEJUMP_API_KEY"             # omit for keyless local servers
+# reasoning_effort = "off"
+# coordinate_space = "pixels"
+
+# =============================================================================
+# 2. OPTIONAL MODEL SLOTS (all work with Ollama, OpenAI-compatible, or Network)
+# =============================================================================
+
+# Optional dedicated GUI grounder:
+# When configured, the planner emits semantic UI descriptions instead of raw coordinates.
+# [grounder]
+# base_url = "http://127.0.0.1:11434/v1"
+# model = "ui-tars-7b"
+# coordinate_space = "norm1000"
+
+# Optional Speech-to-Text (enables hands-free voice listening):
+# Compatible with OpenAI (/v1/audio/transcriptions), Whisper.cpp / faster-whisper, Speaches, etc.
+# [stt]
+# base_url = "https://api.openai.com/v1"       # or "http://127.0.0.1:8178/v1"
+# model = "gpt-4o-mini-transcribe"             # or "whisper-1" / local Whisper model
+# api_key_env = "OPENAI_API_KEY"               # omit for keyless local STT
+
+# Optional Text-to-Speech (defaults to muted at launch; toggle from menu bar):
+# Compatible with OpenAI (/v1/audio/speech), Kokoro-FastAPI, Orpheus, etc.
+# [tts]
+# base_url = "https://api.openai.com/v1"       # or "http://127.0.0.1:8880/v1"
+# model = "gpt-4o-mini-tts"                    # or "kokoro"
+# voice = "alloy"                              # or "af_heart", "am_onyx", "bm_george" (Kokoro)
+# api_key_env = "OPENAI_API_KEY"               # omit for keyless local TTS
+# enabled = false
+
+# Optional System-1 fast chatter + risk gate:
+# Works with any fast OpenAI-compat chat model (Ollama `llama3.2:3b`, `gpt-4o-mini`)
+# OR a `/v1/decisions` model (e.g. H2O-Lightning-4B).
+# [gate]
+# base_url = "http://127.0.0.1:11434/v1"       # or "https://api.openai.com/v1"
+# model = "llama3.2:3b"                        # or "gpt-4o-mini"
+# api_key_env = "OPENAI_API_KEY"               # omit for keyless local Ollama
+
+# =============================================================================
+# 3. VOICE, BROWSER, WINDOW MANAGER & TOOLS
+# =============================================================================
+
+[voice]
+# wake_word = "hey basejump"         # omit to rely on [gate] chatter filter or direct mode
+active_window_secs = 45
+session_timeout_secs = 120
+vad_threshold = 0.018
+silence_ms = 1400
+mid_task_silence_ms = 600
+aec_when_tts = true                  # enables hardware AEC only when [tts] is active
+# Phrases/names that should always be treated as room chatter (e.g. pet or housemate names):
+# ignore_chatter_phrases = ["good boy", "stop barking"]
+
+# Optional STT proper-noun vocabulary fixups (case-insensitive word-boundary match):
+# [voice.stt_replacements]
+# "super base" = "Supabase"
+
+# Optional browser profile & webmail/calendar fast-path routing (macOS Chrome):
+[browser]
+# URL substrings used to classify a Chrome window as "work" vs "personal":
+# work_url_markers = ["mail.google.com", "calendar.google.com", "linear.app", "company.example.com"]
+# Spoken aliases that route "<alias> email / calendar / chrome" to work profile:
+# work_aliases = ["work", "acme"]
+personal_mail_url = "https://mail.google.com/mail/u/0/#inbox"
+personal_calendar_url = "https://calendar.google.com"
+work_mail_url = "https://mail.google.com/mail/u/0/#inbox"
+work_calendar_url = "https://calendar.google.com"
+
+# Optional tiling window manager workspace hotkeys (e.g. AeroSpace, OmniWM, Hyprland):
+[window_manager]
+enabled = false
+switch_space_modifier = "opt"        # e.g. "opt" -> opt+1..9, or "super" on Hyprland
+move_space_modifier = "opt+shift"
+fullscreen_chord = "opt+f"
+
+# Optional built-in desktop app integrations (omit to auto-detect if installed):
+[tools]
+# chrome = true
+# spotify = true
+# imessage = true
+# things = false
+# rex = false
+# rex_remote_servers = ["dev-box"]   # optional remote Rex hostnames queried alongside local
+
+# Strict harness allowlist for run_shell:
+[shell]
+allowlist = [
+    "osascript",
+    "open",
+    "pbcopy",
+    "pbpaste",
+    "jq",
+    "head",
+    "tail",
+    "grep",
+    "gh",
+    "git",
+]
+ask_on_unlisted = false              # false = hard-block unlisted executables; true = prompt Confirm card
+
+# Cross-OS Cua Driver MCP backend (macOS + Linux/Hyprland + Windows):
+# Auto-activates whenever `cua-driver` (trycua/cua v0.81+) is installed.
+[cua_driver]
+enabled = true
+# binary = "~/.local/bin/cua-driver" # optional override
+foreground = false                   # false = background delivery with Agent Cursor overlay

@@ -1,0 +1,10 @@
+/target
+/macos/.build
+/macos/.swiftpm
+/dist
+*.app
+.DS_Store
+*.swp
+config.toml
+USER.local.md
+Makefile.local
