@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="Basejump: Local-First Desktop Voice and Computer Use Agent" width="100%" />
-
 <br />
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jparavisini/basejump/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI&color=22D3EE)](https://github.com/jparavisini/basejump/actions/workflows/ci.yml)
