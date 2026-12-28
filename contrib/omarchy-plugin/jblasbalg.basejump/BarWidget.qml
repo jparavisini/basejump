@@ -87,13 +87,15 @@ BarWidget {
   // Preview hook: `omarchy agent look plugin <dir> --set previewState=thinking`
   // renders a state the daemon is not in right now.
   property string previewState: ""
+  property bool previewMuted: false
 
   readonly property string liveState: previewState !== "" ? previewState : svc.state
+  readonly property bool markListening: previewState !== "" ? !previewMuted : svc.listening
   readonly property bool online: Model.isOnline(liveState)
   readonly property bool busy: Model.isBusy(liveState)
   readonly property bool confirming: Model.isConfirming(liveState)
 
-  readonly property string stateLabel: Model.stateLabel(liveState, function(key) { return strings.t(key) })
+  readonly property string stateLabel: Model.stateLabel(liveState, markListening, svc.standby, function(key) { return strings.t(key) })
 
   // The bar mark: the scanner while the assistant is working, a glyph otherwise.
   implicitWidth: row.implicitWidth + Style.space(14)
@@ -104,13 +106,27 @@ BarWidget {
     anchors.centerIn: parent
     spacing: Style.space(5)
 
+    // The penguin: flippers out while listening, tucked in when not.
+    Penguin {
+      id: penguin
+      anchors.verticalCenter: parent.verticalCenter
+      visible: !root.busy && !root.confirming
+      width: Style.space(15)
+      height: Style.space(15)
+      body: root.foreground
+      cutout: root.bar ? root.bar.background : Commons.Color.background
+      wingsOut: root.markListening && root.online && !svc.standby
+      opacity: Model.markOpacity(root.liveState, svc.standby, root.markListening)
+    }
+
+    // A pending confirmation keeps its own glyph: it must not be missed.
     Text {
-      id: glyphText
+      id: confirmText
       textFormat: Text.PlainText
       anchors.verticalCenter: parent.verticalCenter
-      visible: !root.busy
-      text: Model.glyph(root.liveState, svc.standby)
-      color: !root.online ? root.dim : (root.confirming ? root.urgent : root.foreground)
+      visible: !root.busy && root.confirming
+      text: Model.glyph(root.liveState)
+      color: root.urgent
       font.family: root.fontFamily
       font.pixelSize: Style.font.body
     }
@@ -334,6 +350,15 @@ BarWidget {
         spacing: Style.space(6)
         visible: root.online
 
+        Button {
+          text: strings.t("toggle.listen")
+          iconText: svc.listening ? "󰍬" : "󰍭"
+          bordered: true
+          selected: svc.listening
+          foreground: root.foreground
+          tooltipText: strings.t("toggle.listen.tooltip")
+          onClicked: svc.send(["listen-toggle"])
+        }
         Button {
           text: strings.t("toggle.tts")
           iconText: svc.tts ? "󰕾" : "󰖁"

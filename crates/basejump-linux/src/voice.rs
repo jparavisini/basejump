@@ -334,6 +334,10 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
     // ---- control surface (bar widget / hotkeys / scripts) -------------------
     let board = Board::new();
     let shutdown = Arc::new(AtomicBool::new(false));
+    // Capture runs only while this is true, so the microphone is released —
+    // and the TV in the background is not transcribed — until the user asks
+    // for it with `basejump ctl listen-toggle` (or the bar's Listen button).
+    let listening = Arc::new(AtomicBool::new(false));
     {
         let board = board.clone();
         platform.set_hud_sink(Arc::new(move |hud: HudState| {
@@ -378,9 +382,11 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         let board = board.clone();
         let voice = voice.clone();
         let shared = shared.clone();
+        let listening = listening.clone();
         move || {
             board.update(|s| {
                 s.tts = voice.get_tts_enabled();
+                s.listening = listening.load(Ordering::SeqCst);
                 s.standby = voice.is_standby();
                 s.coach = shared.coach_mode();
                 s.wake_required = voice.get_require_wake_word();
@@ -418,6 +424,7 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         let confirm = confirm.clone();
         let agent = agent.clone();
         let shutdown = shutdown.clone();
+        let listening = listening.clone();
         let rt_cmd = rt.clone();
         let on_command: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |raw: String| {
             let cmd = raw.trim().to_string();
@@ -429,6 +436,7 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
                 confirm.clone(),
                 agent.clone(),
             );
+            let listening = listening.clone();
             let board = board_cmd.clone();
             let shutdown = shutdown.clone();
             let rt_cmd = rt_cmd.clone();
@@ -448,6 +456,13 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
                     "confirm-allow" => confirm.resolve(true),
                     "confirm-deny" => confirm.resolve(false),
                     "clear-annotations" => platform.clear_annotations(),
+                    "listen-on" => listening.store(true, Ordering::SeqCst),
+                    "listen-off" => listening.store(false, Ordering::SeqCst),
+                    "listen-toggle" => {
+                        let now = !listening.load(Ordering::SeqCst);
+                        listening.store(now, Ordering::SeqCst);
+                        info!(listening = now, "listen toggled");
+                    }
                     "quit" => shutdown.store(true, Ordering::SeqCst),
                     other => {
                         if let Some(text) = other.strip_prefix("ask ") {
@@ -473,6 +488,7 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
                 // Publish the resulting toggle state to the UI.
                 board.update(|s| {
                     s.tts = voice.get_tts_enabled();
+                    s.listening = listening.load(Ordering::SeqCst);
                     s.standby = voice.is_standby();
                     s.coach = shared.coach_mode();
                     s.wake_required = voice.get_require_wake_word();
@@ -505,29 +521,69 @@ pub async fn run_voice(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    let mut rx = spawn_capture()?;
-
-    // Drop the open-stream transient before the VAD ever sees it.
-    for _ in 0..STARTUP_DISCARD_CHUNKS {
-        if rx.recv().await.is_none() {
-            return Err("parecord exited during startup".into());
-        }
-    }
-    voice.reset_vad();
-
     println!(
         "[voice] listening — STT={} TTS={} wake_word={:?}",
         cfg.stt.as_ref().map(|e| e.model.as_str()).unwrap_or("-"),
         if voice.has_tts() { "on" } else { "off" },
         cfg.voice.wake_word
     );
-    println!("[voice] speak normally; Ctrl+C to quit.");
+    println!("[voice] not listening — `basejump ctl listen-toggle` starts it.");
 
+    // Capture runs only while listening. Dropping the receiver makes the reader
+    // thread kill parecord, which releases the microphone so dictation and calls
+    // can have it; turning it back on starts a fresh stream and resets the VAD.
+    let mut rx: Option<tokio::sync::mpsc::Receiver<Vec<i16>>> = None;
     let mut rms = 0.0f32;
-    while let Some(chunk) = rx.recv().await {
+
+    loop {
         if shutdown.load(Ordering::SeqCst) {
             break;
         }
+
+        if !listening.load(Ordering::SeqCst) {
+            if rx.take().is_some() {
+                info!("stopped listening (microphone released)");
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            continue;
+        }
+
+        if rx.is_none() {
+            match spawn_capture() {
+                Ok(mut fresh) => {
+                    // Drop the open-stream transient before the VAD ever sees it.
+                    let mut ready = true;
+                    for _ in 0..STARTUP_DISCARD_CHUNKS {
+                        if fresh.recv().await.is_none() {
+                            ready = false;
+                            break;
+                        }
+                    }
+                    if !ready {
+                        warn!("capture stream ended during startup");
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        continue;
+                    }
+                    voice.reset_vad();
+                    info!("listening");
+                    rx = Some(fresh);
+                }
+                Err(e) => {
+                    warn!(error = %e, "failed to start capture");
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    continue;
+                }
+            }
+        }
+
+        let chunk = match rx.as_mut().unwrap().recv().await {
+            Some(chunk) => chunk,
+            // parecord exited: drop the receiver and let the loop restart it.
+            None => {
+                rx = None;
+                continue;
+            }
+        };
         // Mute the mic while TTS is audible: there is no hardware AEC on Linux, so
         // otherwise the assistant transcribes its own voice and loops.
         if speaker.is_speaking() {

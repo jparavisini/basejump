@@ -7,7 +7,7 @@ const path = require("path");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "Model.js"), "utf8")
   .replace(/^\s*\.pragma\s+library\s*$/m, "");
-const Model = new Function(source + "\nreturn {isOnline, isBusy, isConfirming, stateLabel, glyph, nextVoice, parseStatus};")();
+const Model = new Function(source + "\nreturn {isOnline, isBusy, isConfirming, stateLabel, glyph, markOpacity, nextVoice, parseStatus};")();
 
 let failures = 0;
 function check(name, condition) {
@@ -23,20 +23,23 @@ check("offline is not online", Model.isOnline("offline") === false);
 check("idle is online", Model.isOnline("idle") === true);
 check("busy only while working", Model.isBusy("thinking") && Model.isBusy("acting") && !Model.isBusy("idle"));
 check("confirming only on confirm", Model.isConfirming("confirm") && !Model.isConfirming("idle"));
-check("offline label", Model.stateLabel("offline", t) === "state.offline");
-check("confirm label beats state", Model.stateLabel("confirm", t) === "state.confirm");
-check("listening label", Model.stateLabel("listening", t) === "state.listening");
-check("thinking label", Model.stateLabel("thinking", t) === "state.thinking");
-check("acting label", Model.stateLabel("acting", t) === "state.acting");
-check("paused label", Model.stateLabel("paused", t) === "state.paused");
-check("unknown state reads idle", Model.stateLabel("whatever", t) === "state.idle");
+check("offline label", Model.stateLabel("offline", true, false, t) === "state.offline");
+check("confirm label even with mic off", Model.stateLabel("confirm", false, false, t) === "state.confirm");
+check("armed idle reads listening", Model.stateLabel("idle", true, false, t) === "state.listening");
+check("standby label", Model.stateLabel("idle", true, true, t) === "state.standby");
+check("muted label", Model.stateLabel("idle", false, false, t) === "state.muted");
+check("typed turn shows thinking even with mic off", Model.stateLabel("thinking", false, false, t) === "state.thinking");
+check("acting label", Model.stateLabel("acting", true, false, t) === "state.acting");
+check("paused label", Model.stateLabel("paused", true, false, t) === "state.paused");
+check("unknown state reads idle", Model.stateLabel("whatever", true, false, t) === "state.idle");
 
-// Standby outranks idle, and confirm outranks everything.
-check("confirm glyph", Model.glyph("confirm", false) === "󰋗");
-check("listening glyph", Model.glyph("listening", false) === "󰍬");
-check("standby glyph", Model.glyph("idle", true) === "󰋣");
-check("idle glyph", Model.glyph("idle", false) === "󰚩");
-check("offline glyph", Model.glyph("offline", false) === "󰚩");
+check("penguin in all resting states", ["offline", "idle", "listening"].every(state => Model.glyph(state) === "󰌽"));
+check("confirm keeps its own glyph", Model.glyph("confirm") === "󰋗");
+check("listening is bright", Model.markOpacity("idle", false, true) === 1);
+check("mic off is dim", Model.markOpacity("idle", false, false) < 1);
+check("standby is dim", Model.markOpacity("idle", true, true) < 1);
+check("offline is dim", Model.markOpacity("offline", false, true) < 1);
+check("confirm is bright even with mic off", Model.markOpacity("confirm", false, false) === 1);
 
 // The voice picker walks the list and wraps.
 check("next voice", Model.nextVoice(["a", "b", "c"], "a") === "b");

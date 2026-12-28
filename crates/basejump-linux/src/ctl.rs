@@ -89,6 +89,9 @@ pub struct Status {
     /// Last reply the assistant gave.
     pub answer: String,
     pub tts: bool,
+    /// False while listening is toggled off: the microphone is released and
+    /// nothing said is acted on.
+    pub listening: bool,
     pub standby: bool,
     pub coach: bool,
     pub wake_required: bool,
@@ -109,6 +112,7 @@ impl Default for Status {
             transcript: String::new(),
             answer: String::new(),
             tts: false,
+            listening: true,
             standby: false,
             coach: false,
             wake_required: false,

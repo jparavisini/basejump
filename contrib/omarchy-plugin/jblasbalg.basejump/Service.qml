@@ -19,6 +19,7 @@ Item {
   property string transcript: ""
   property string answer: ""
   property bool tts: false
+  property bool listening: true
   property bool standby: false
   property bool coach: false
   property bool wakeRequired: false
@@ -39,6 +40,7 @@ Item {
     transcript = String(parsed.transcript || "")
     answer = String(parsed.answer || "")
     tts = parsed.tts === true
+    listening = parsed.listening !== false
     standby = parsed.standby === true
     coach = parsed.coach === true
     wakeRequired = parsed.wake_required === true

@@ -27,17 +27,38 @@ The command bar is a `KeyboardPanel`, so a Hyprland binding opens it. Add to
 `~/.config/hypr/bindings.lua`:
 
 ```lua
+-- Ask Basejump with the keyboard
 o.bind("ALT + SHIFT + SPACE", "Ask Basejump", { panel = "jblasbalg.basejump" })
+-- Stop/start listening: releases the microphone, so background TV is not picked up
+o.bind("SUPER + ALT + V", "Basejump: listen on/off", "basejump ctl listen-toggle")
 ```
 
-(`ALT + SPACE` is Omarchy's dictation toggle, so this does not take it.)
+(`ALT + SPACE` is Omarchy's dictation toggle, so neither of these takes it.)
+
+## Listening
+
+`basejump voice` starts **not listening**: the microphone is closed and nothing
+said is transcribed or acted on. Toggle it on when you want to talk:
+
+```bash
+basejump ctl listen-toggle     # or SUPER + ALT + V, or the Listen button
+```
+
+While it is on the microphone is held open and every utterance is treated as a
+command — no wake word. That is why `[gate]` is best left out of
+`config.toml`: a gate re-litigates each utterance against a wake phrase the STT
+keeps mishearing ("Hey Jump"), and the toggle has already answered the
+question of whether you meant to talk.
+
+Turning it off drops the capture stream, which releases the microphone so
+dictation, calls and anything else can have it.
 
 ## What it does
 
 | Surface | Behaviour |
 | :--- | :--- |
-| **Bar mark** | dimmed robot offline · robot idle · microphone listening · **K.I.T.T. scanner** while thinking/acting · red `?` when a confirm is pending |
-| **Left click** | the card: state, last heard, last answer, Voice / Standby / Coach toggles, voice picker, Stop, New session, recent actions |
+| **Bar mark** | a **Linux penguin** — bright with its flippers out while listening, dim with them tucked in when not listening, offline or in standby · **K.I.T.T. scanner** while thinking/acting · urgent `?` when confirmation is pending |
+| **Left click** | the card: state, last heard, last answer, Listen / Voice / Standby / Coach toggles, voice picker, Stop, New session, recent actions |
 | **Right click** | stop the running turn |
 | **Middle click** | the command bar |
 | **Command bar** | type a prompt, Enter sends it as a turn (the daemon speaks the answer) |
@@ -55,9 +76,9 @@ Actions are short-lived `basejump ctl <command>` processes — argv arrays, neve
 a shell string:
 
 ```
-stop · new-session · tts-on|off · standby-on|off · coach-on|off
-wake-on|off · confirm-allow|deny · clear-annotations · voice <name>
-ask <text> · quit
+stop · new-session · listen-on|off|toggle · tts-on|off · standby-on|off
+coach-on|off · wake-on|off · confirm-allow|deny · clear-annotations
+voice <name> · ask <text> · quit
 ```
 
 ## Tests
