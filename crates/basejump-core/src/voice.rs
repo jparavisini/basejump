@@ -20,6 +20,13 @@ pub struct UtteranceFramer {
     consecutive_speech_frames: usize,
     trailing_silence_samples: usize,
     noise_floor: f32,
+    /// The last 32 ms of audio. Pitch needs more than one 20 ms chunk, and a
+    /// zero-padded window reads as noise.
+    recent: Vec<i16>,
+    /// Recent frame energies, for a minimum-statistics room floor.
+    ambient_history: Vec<f32>,
+    /// The quiet end of `ambient_history`: what the room sounds like with nobody talking.
+    ambient_floor: f32,
     media_playing: bool,
 }
 
@@ -50,8 +57,25 @@ impl UtteranceFramer {
             consecutive_speech_frames: 0,
             trailing_silence_samples: 0,
             noise_floor: 0.004,
+            recent: Vec::new(),
+            ambient_history: Vec::new(),
+            ambient_floor: 0.002,
             media_playing: false,
         }
+    }
+
+    /// Track the quiet end of the last two seconds. Speech never fills a 2 s
+    /// window, so its quietest frames are the room — unlike a running average,
+    /// which a long sentence drags upward.
+    fn update_ambient_floor(&mut self, rms: f32) {
+        self.ambient_history.push(rms);
+        if self.ambient_history.len() > 100 {
+            self.ambient_history.remove(0);
+        }
+        let mut sorted = self.ambient_history.clone();
+        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let idx = ((sorted.len() as f32) * 0.2) as usize;
+        self.ambient_floor = sorted[idx.min(sorted.len() - 1)].clamp(0.0015, 0.12);
     }
 
     pub fn set_media_playing(&mut self, playing: bool) {
@@ -88,19 +112,38 @@ impl UtteranceFramer {
             return (VadEvent::None, 0.0);
         }
 
+        self.recent.extend_from_slice(samples);
+        if self.recent.len() > 512 {
+            let excess = self.recent.len() - 512;
+            self.recent.drain(..excess);
+        }
         let rms = compute_rms(samples);
         let zcr = compute_zcr(samples);
+        let shape = spectral_shape(&self.recent);
+        self.update_ambient_floor(rms);
+
         // Human speech at 16kHz typically sits in ZCR 0.02..0.38; very low or ultra-high ZCR is hum/hiss.
         let speech_like_zcr = (0.015..=0.45).contains(&zcr);
-        let dynamic_thresh = if self.media_playing {
-            // While system audio is active on the Mac, modestly raise the base gate and track
-            // speaker noise floor so actual music stays quiet without clipping relaxed speech
-            // when an app merely holds a silent CoreAudio output stream open.
-            (self.threshold * 1.55).max(self.noise_floor * 2.9)
+        // Harmonic and formant-shaped, not broadband: this is what separates a
+        // voice from a fan or a TV hiss at the same loudness.
+        let speech_like_spectrum =
+            shape.flatness < 0.62 && shape.band_ratio >= 0.45 && shape.periodicity >= 0.45;
+        let speech_like = speech_like_zcr && speech_like_spectrum;
+
+        // Hysteresis: a higher bar to start, a lower one to keep going, both
+        // measured against the room rather than against a fixed number.
+        let (start_thresh, keep_thresh) = if self.media_playing {
+            (
+                (self.threshold * 1.55).max(self.ambient_floor * 2.6),
+                (self.threshold * 1.25).max(self.ambient_floor * 1.8),
+            )
         } else {
-            self.threshold.max(self.noise_floor * 2.6)
+            (
+                self.threshold.max(self.ambient_floor * 2.2),
+                (self.threshold * 0.85).max(self.ambient_floor * 1.35),
+            )
         };
-        let is_speech_frame = rms >= dynamic_thresh && speech_like_zcr;
+        let is_speech_frame = rms >= start_thresh && speech_like;
         // Return gated visual RMS so background music/hum below threshold keeps the K.I.T.T. bar calm.
         let display_rms = if is_speech_frame || self.in_speech {
             rms
@@ -148,7 +191,9 @@ impl UtteranceFramer {
 
         // Currently recording speech utterance
         self.buffer.extend_from_slice(samples);
-        if is_speech_frame {
+        // Keep going on the lower bar, so the tail of a word is not mistaken for
+        // the end of the sentence.
+        if rms >= keep_thresh && speech_like {
             self.trailing_silence_samples = 0;
         } else {
             self.trailing_silence_samples += samples.len();
@@ -448,6 +493,162 @@ fn compute_zcr(samples: &[i16]) -> f32 {
     (crossings as f32) / ((samples.len() - 1) as f32)
 }
 
+/// Spectral shape of one frame: how flat the spectrum is, and how much of its
+/// energy sits in the speech band.
+///
+/// A voice is harmonic — energy piles into a few formants, so the spectrum is
+/// peaky and `flatness` is low. A fan, a hiss or a TV hiss between words is
+/// broadband and flat, so `flatness` sits near 1. That is the difference RMS
+/// and zero-crossings cannot see: both are loud, both cross zero.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpectralShape {
+    /// Geometric over arithmetic mean of the speech-band power spectrum, 0..1.
+    pub flatness: f32,
+    /// Speech-band (250–3500 Hz) share of the whole spectrum, 0..1.
+    pub band_ratio: f32,
+    /// How periodic the frame is: the best normalised autocorrelation over
+    /// voice pitch lags (80–320 Hz). A voice repeats every few milliseconds, a
+    /// fan and a hiss do not.
+    pub periodicity: f32,
+}
+
+/// Radix-2 FFT size: 16 ms at 16 kHz, 62.5 Hz per bin.
+const FFT_SIZE: usize = 256;
+const SPEECH_BAND_LOW_HZ: f32 = 250.0;
+const SPEECH_BAND_HIGH_HZ: f32 = 3500.0;
+const FRAME_RATE_HZ: f32 = 16_000.0;
+
+/// In-place iterative radix-2 FFT; returns the power spectrum of the first half.
+fn power_spectrum(input: &[f32]) -> Vec<f32> {
+    let n = input.len();
+    let mut re = vec![0.0f32; n];
+    let mut im = vec![0.0f32; n];
+    for (i, v) in input.iter().enumerate() {
+        // Hann window: keeps the frame edges from smearing into every bin.
+        let w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / n as f32).cos();
+        re[i] = v * w;
+    }
+
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+
+    let mut len = 2usize;
+    while len <= n {
+        let ang = -2.0 * std::f32::consts::PI / len as f32;
+        let (wr, wi) = (ang.cos(), ang.sin());
+        let mut i = 0usize;
+        while i < n {
+            let (mut cr, mut ci) = (1.0f32, 0.0f32);
+            for k in 0..len / 2 {
+                let (ur, ui) = (re[i + k], im[i + k]);
+                let (sr, si) = (re[i + k + len / 2], im[i + k + len / 2]);
+                let vr = sr * cr - si * ci;
+                let vi = sr * ci + si * cr;
+                re[i + k] = ur + vr;
+                im[i + k] = ui + vi;
+                re[i + k + len / 2] = ur - vr;
+                im[i + k + len / 2] = ui - vi;
+                let next_cr = cr * wr - ci * wi;
+                ci = cr * wi + ci * wr;
+                cr = next_cr;
+            }
+            i += len;
+        }
+        len <<= 1;
+    }
+
+    (0..n / 2).map(|k| re[k] * re[k] + im[k] * im[k]).collect()
+}
+
+fn spectral_shape(samples: &[i16]) -> SpectralShape {
+    if samples.len() < 2 {
+        return SpectralShape {
+            flatness: 1.0,
+            band_ratio: 0.0,
+            periodicity: 0.0,
+        };
+    }
+
+    // The most recent FFT_SIZE samples: the frame being judged, not the whole window.
+    let mut frame = [0.0f32; FFT_SIZE];
+    let take = samples.len().min(FFT_SIZE);
+    for (i, s) in samples[samples.len() - take..].iter().enumerate() {
+        frame[i] = *s as f32 / 32768.0;
+    }
+
+    let power = power_spectrum(&frame);
+    let bin_hz = FRAME_RATE_HZ / FFT_SIZE as f32;
+    let low = ((SPEECH_BAND_LOW_HZ / bin_hz) as usize).max(1);
+    let high = ((SPEECH_BAND_HIGH_HZ / bin_hz) as usize).min(power.len() - 1);
+
+    let eps = 1e-12f32;
+    let band: Vec<f32> = power[low..high].iter().map(|p| p + eps).collect();
+    let band_sum: f32 = band.iter().sum();
+    let band_mean = band_sum / band.len() as f32;
+    let log_mean = band.iter().map(|p| p.ln()).sum::<f32>() / band.len() as f32;
+    let flatness = if band_mean > 0.0 {
+        (log_mean.exp() / band_mean).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+
+    let total: f32 = power[1..].iter().sum::<f32>() + eps;
+
+    // Pitch needs a longer look than one FFT frame: 32 ms holds a few periods
+    // of a low voice.
+    let mut pitch_frame = vec![0.0f32; 512];
+    let pitch_take = samples.len().min(512);
+    for (i, s) in samples[samples.len() - pitch_take..].iter().enumerate() {
+        pitch_frame[i] = *s as f32 / 32768.0;
+    }
+
+    SpectralShape {
+        flatness,
+        band_ratio: (band_sum / total).clamp(0.0, 1.0),
+        periodicity: periodicity(&pitch_frame),
+    }
+}
+
+/// Best normalised autocorrelation over voice-pitch lags: 50–200 samples is
+/// 80–320 Hz at 16 kHz. Voiced speech repeats, so one lag lines up almost
+/// perfectly; noise only matches itself at lag 0.
+fn periodicity(frame: &[f32]) -> f32 {
+    let mut best = 0.0f32;
+    for lag in 50..=200usize {
+        if lag * 2 >= frame.len() {
+            break;
+        }
+        let n = frame.len() - lag;
+        let (mut acc, mut e1, mut e2) = (0.0f32, 0.0f32, 0.0f32);
+        for i in 0..n {
+            let a = frame[i];
+            let b = frame[i + lag];
+            acc += a * b;
+            e1 += a * a;
+            e2 += b * b;
+        }
+        let denom = (e1 * e2).sqrt();
+        if denom > 1e-9 {
+            let norm = acc / denom;
+            if norm > best {
+                best = norm;
+            }
+        }
+    }
+    best.clamp(0.0, 1.0)
+}
+
 /// Encodes mono 16-bit PCM samples as a standard RIFF WAVE file in memory.
 pub fn encode_wav_pcm16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data_bytes = (samples.len() * 2) as u32;
@@ -476,6 +677,191 @@ pub fn encode_wav_pcm16(samples: &[i16], sample_rate: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn mix(a: &[i16], b: &[i16]) -> Vec<i16> {
+        a.iter()
+            .zip(b.iter())
+            .map(|(x, y)| (*x as i32 + *y as i32).clamp(-32767, 32767) as i16)
+            .collect()
+    }
+
+    #[test]
+    fn spectral_shape_tells_a_voice_from_room_noise() {
+        let mut seed = 1234u32;
+        let speech = speech_chunk(1600, 0.30, 0.0);
+        let white = noise_chunk(1600, 0.20, &mut seed);
+        let fan = fan_chunk(1600, 0.08, &mut seed);
+
+        let s = spectral_shape(&speech);
+        let w = spectral_shape(&white);
+        let f = spectral_shape(&fan);
+
+        // A voice repeats every few milliseconds; a hiss and a fan do not.
+        assert!(s.periodicity > 0.8, "voice periodicity {}", s.periodicity);
+        assert!(
+            w.periodicity < 0.3,
+            "white noise periodicity {}",
+            w.periodicity
+        );
+        assert!(f.periodicity < 0.45, "fan periodicity {}", f.periodicity);
+        // And a voice keeps its energy in the speech band.
+        assert!(s.band_ratio > 0.8, "voice band ratio {}", s.band_ratio);
+        assert!(
+            w.band_ratio < 0.5,
+            "white noise band ratio {}",
+            w.band_ratio
+        );
+    }
+
+    #[test]
+    fn steady_fan_and_hiss_never_start_an_utterance() {
+        let cfg = VoiceConfig {
+            vad_threshold: 0.018,
+            silence_ms: 400,
+            ..Default::default()
+        };
+        let mut framer = UtteranceFramer::new(16_000, &cfg);
+        let mut seed = 7u32;
+
+        // A loud fan and a louder hiss, 3 s each: neither is a voice.
+        for _ in 0..150 {
+            let fan = fan_chunk(320, 0.08, &mut seed);
+            assert_eq!(
+                framer.push_pcm(&fan).0,
+                VadEvent::None,
+                "fan started an utterance"
+            );
+        }
+        for _ in 0..150 {
+            let hiss = noise_chunk(320, 0.25, &mut seed);
+            assert_eq!(
+                framer.push_pcm(&hiss).0,
+                VadEvent::None,
+                "hiss started an utterance"
+            );
+        }
+    }
+
+    #[test]
+    fn speech_over_fan_noise_starts_and_ends_cleanly() {
+        let cfg = VoiceConfig {
+            vad_threshold: 0.018,
+            silence_ms: 400,
+            ..Default::default()
+        };
+        let mut framer = UtteranceFramer::new(16_000, &cfg);
+        let mut seed = 11u32;
+
+        // A second of fan on its own first, so the room floor is known.
+        for _ in 0..50 {
+            let fan = fan_chunk(320, 0.02, &mut seed);
+            assert_eq!(framer.push_pcm(&fan).0, VadEvent::None);
+        }
+
+        // A second of speech over the same fan, about 14 dB above it.
+        let mut started = false;
+        for i in 0..50 {
+            let sp = speech_chunk(320, 0.30, i as f32 * 320.0);
+            let fan = fan_chunk(320, 0.02, &mut seed);
+            if framer.push_pcm(&mix(&sp, &fan)).0 == VadEvent::SpeechStarted {
+                started = true;
+            }
+        }
+        assert!(started, "speech over fan noise was not detected");
+
+        // The fan keeps running after the user stops. The utterance still has to
+        // end — a continuous background noise is not a reason to keep recording.
+        let mut ended = false;
+        for _ in 0..40 {
+            let fan = fan_chunk(320, 0.02, &mut seed);
+            if let VadEvent::UtteranceReady(_) = framer.push_pcm(&fan).0 {
+                ended = true;
+                break;
+            }
+        }
+        assert!(ended, "utterance did not end while the fan kept running");
+    }
+
+    #[test]
+    fn speech_ends_while_a_tv_keeps_talking_in_the_background() {
+        let cfg = VoiceConfig {
+            vad_threshold: 0.018,
+            silence_ms: 400,
+            ..Default::default()
+        };
+        let mut framer = UtteranceFramer::new(16_000, &cfg);
+        let mut seed = 99u32;
+
+        // The user speaks.
+        let mut started = false;
+        for i in 0..40 {
+            let sp = speech_chunk(320, 0.30, i as f32 * 320.0);
+            if framer.push_pcm(&sp).0 == VadEvent::SpeechStarted {
+                started = true;
+            }
+        }
+        assert!(started);
+
+        // Then stops, while a hissy television keeps going: broadband noise at
+        // speech loudness is not the user, so the silence still counts.
+        let mut ended = false;
+        for _ in 0..40 {
+            let tv = noise_chunk(320, 0.22, &mut seed);
+            if let VadEvent::UtteranceReady(_) = framer.push_pcm(&tv).0 {
+                ended = true;
+                break;
+            }
+        }
+        assert!(ended, "background hiss kept the utterance open");
+    }
+
+    fn speech_chunk(len: usize, amp: f32, phase0: f32) -> Vec<i16> {
+        let sr = 16_000.0f32;
+        (0..len)
+            .map(|i| {
+                let t = (phase0 + i as f32) / sr;
+                let mut s = 0.0f32;
+                for k in 1..=25 {
+                    let f = 120.0 * k as f32;
+                    if f > 3500.0 {
+                        break;
+                    }
+                    let w = (-((f - 500.0) / 300.0).powi(2)).exp()
+                        + 0.6 * (-((f - 1500.0) / 400.0).powi(2)).exp();
+                    s += (2.0 * std::f32::consts::PI * f * t).sin() * w / (k as f32).powf(0.5);
+                }
+                let env = 0.55 + 0.45 * (2.0 * std::f32::consts::PI * 4.0 * t).sin();
+                ((s * env * amp * 0.35).clamp(-1.0, 1.0) * 32767.0) as i16
+            })
+            .collect()
+    }
+
+    fn noise_chunk(len: usize, amp: f32, seed: &mut u32) -> Vec<i16> {
+        (0..len)
+            .map(|_| {
+                *seed ^= *seed << 13;
+                *seed ^= *seed >> 17;
+                *seed ^= *seed << 5;
+                let v = (*seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                (v * amp * 32767.0) as i16
+            })
+            .collect()
+    }
+
+    fn fan_chunk(len: usize, amp: f32, seed: &mut u32) -> Vec<i16> {
+        // low-passed noise: a fan or a rumble
+        let mut y = 0.0f32;
+        (0..len)
+            .map(|_| {
+                *seed ^= *seed << 13;
+                *seed ^= *seed >> 17;
+                *seed ^= *seed << 5;
+                let v = (*seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                y = y * 0.93 + v * 0.07;
+                (y * 6.0 * amp * 32767.0).clamp(-32767.0, 32767.0) as i16
+            })
+            .collect()
+    }
 
     fn sine_chunk(freq_hz: f32, sample_rate: u32, len: usize, amp: f32) -> Vec<i16> {
         (0..len)
